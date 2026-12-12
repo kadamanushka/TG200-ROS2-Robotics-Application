@@ -1,0 +1,9 @@
+TG200 ROS2 Robotics Application - Push History
+
+1. Created ROS 2 workspace and package structure.
+2. Added custom messages and PickPlace action.
+3. Implemented TG200 IODD parser and gripper simulator.
+4. Integrated MQTT communication.
+5. Added vision detection publisher.
+6. Added pick-and-place orchestration components.
+7. Added Dockerfile and Docker Compose deployment.

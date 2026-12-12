@@ -1,0 +1,170 @@
+
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+IODD_FILE = "/workspace/iodd/TwoGrip-TG200-IODD1.1.xml"
+
+NS = {"iodd": "http://www.io-link.com/IODD/2010/10"}
+
+
+class IODDParser:
+
+    def __init__(self, file_path):
+        self.file_path = Path(file_path)
+        self.root = None
+        self.texts = {}
+
+    def load_xml(self):
+        if not self.file_path.exists():
+            raise FileNotFoundError(
+                f"IODD file not found: {self.file_path}"
+            )
+
+        tree = ET.parse(self.file_path)
+        self.root = tree.getroot()
+
+        for text in self.root.findall(
+            ".//iodd:ExternalTextCollection/iodd:PrimaryLanguage/iodd:Text",
+            NS
+        ):
+            text_id = text.get("id")
+            value = text.get("value")
+
+            if text_id and value:
+                self.texts[text_id] = value
+
+    def resolve_text(self, text_id):
+        if not text_id:
+            return None
+        return self.texts.get(text_id, text_id)
+
+    def parse_identity(self):
+        identity = self.root.find(".//iodd:DeviceIdentity", NS)
+
+        if identity is None:
+            raise ValueError("DeviceIdentity not found in XML")
+
+        device_name = identity.find("iodd:DeviceName", NS)
+        vendor_name = identity.find("iodd:VendorName", NS)
+
+        return {
+            "vendor_id": identity.get("vendorId"),
+            "vendor_name": (
+                self.resolve_text(vendor_name.get("textId"))
+                if vendor_name is not None else None
+            ),
+            "device_id": identity.get("deviceId"),
+            "device_name": (
+                self.resolve_text(device_name.get("textId"))
+                if device_name is not None else None
+            )
+        }
+
+    def parse_variables(self):
+        variables = []
+
+        for variable in self.root.findall(
+            ".//iodd:VariableCollection/iodd:Variable", NS
+        ):
+            datatype = variable.find("iodd:Datatype", NS)
+            name = variable.find("iodd:Name", NS)
+
+            variables.append({
+                "id": variable.get("id"),
+                "index": variable.get("index"),
+                "name": (
+                    self.resolve_text(name.get("textId"))
+                    if name is not None else None
+                ),
+                "access": variable.get("accessRights"),
+                "datatype": (
+                    datatype.tag.split("}")[-1]
+                    if datatype is not None else None
+                ),
+                "bit_length": (
+                    datatype.get("bitLength")
+                    if datatype is not None else None
+                ),
+                "default_value": variable.get("defaultValue")
+            })
+
+        return variables
+
+    def parse_process_data(self, direction):
+        tag = "ProcessDataIn" if direction == "input" else "ProcessDataOut"
+
+        element = self.root.find(
+            f".//iodd:ProcessDataCollection/iodd:{tag}", NS
+        )
+
+        if element is None:
+            raise ValueError(f"{tag} not found in XML")
+
+        result = {
+            "direction": direction,
+            "bit_length": element.get("bitLength"),
+            "items": []
+        }
+
+        for item in element.findall(
+            ".//iodd:RecordItem", NS
+        ):
+            datatype = item.find("iodd:Datatype", NS)
+            name = item.find("iodd:Name", NS)
+
+            result["items"].append({
+                "subindex": item.get("subindex"),
+                "bit_offset": item.get("bitOffset"),
+                "datatype": (
+                    datatype.tag.split("}")[-1]
+                    if datatype is not None else None
+                ),
+                "name": (
+                    self.resolve_text(name.get("textId"))
+                    if name is not None else None
+                )
+            })
+
+        return result
+
+    def parse_events(self):
+        events = []
+
+        for event in self.root.findall(
+            ".//iodd:EventCollection/iodd:Event", NS
+        ):
+            name = event.find("iodd:Name", NS)
+
+            events.append({
+                "code": event.get("code"),
+                "name": (
+                    self.resolve_text(name.get("textId"))
+                    if name is not None else None
+                )
+            })
+
+        return events
+
+    def parse(self):
+        self.load_xml()
+
+        return {
+            "device_identity": self.parse_identity(),
+            "variables": self.parse_variables(),
+            "process_data_input": self.parse_process_data("input"),
+            "process_data_output": self.parse_process_data("output"),
+            "events": self.parse_events()
+        }
+
+
+def main():
+    parser = IODDParser(IODD_FILE)
+    result = parser.parse()
+
+    print(json.dumps(result, indent=4))
+
+
+if __name__ == "__main__":
+    main()
+

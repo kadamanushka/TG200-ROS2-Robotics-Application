@@ -1,0 +1,8 @@
+﻿services:
+  tg200-robotics:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tg200-ros2:final
+    container_name: tg200-robotics
+    restart: unless-stopped

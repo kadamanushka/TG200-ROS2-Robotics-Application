@@ -1,0 +1,10 @@
+geometry_msgs/PoseStamped target_pose
+string object_id
+bool simulate_grasp_failure
+---
+bool success
+string message
+uint32 attempts
+---
+string current_state
+uint32 attempt
